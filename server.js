@@ -1,0 +1,393 @@
+
+const express = require("express");
+const { Pool } = require("pg");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const path = require("path");
+
+const app = express();
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "200kb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL &&
+    !process.env.DATABASE_URL.includes("localhost")
+    ? { rejectUnauthorized: false } : false
+});
+
+const SECRET = process.env.JWT_SECRET || "change-this-secret";
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      phone TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('passenger','driver','admin')),
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS rides (
+      id SERIAL PRIMARY KEY,
+      driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      origin TEXT NOT NULL,
+      destination TEXT NOT NULL,
+      travel_date DATE NOT NULL,
+      travel_time TEXT NOT NULL,
+      fare NUMERIC(10,2) NOT NULL CHECK (fare >= 0),
+      seats_total INTEGER NOT NULL CHECK (seats_total > 0),
+      seats_available INTEGER NOT NULL CHECK (seats_available >= 0),
+      vehicle TEXT NOT NULL DEFAULT 'Auto',
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS bookings (
+      id SERIAL PRIMARY KEY,
+      ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+      passenger_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      seats INTEGER NOT NULL CHECK (seats > 0),
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','accepted','rejected','cancelled','completed')),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE (ride_id, passenger_id)
+    );
+  `);
+}
+
+function auth(req, res, next) {
+  try {
+    const h = req.headers.authorization || "";
+    if (!h.startsWith("Bearer ")) throw new Error();
+    req.user = jwt.verify(h.slice(7), SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: "Login required" });
+  }
+}
+
+function role(...roles) {
+  return (req, res, next) => {
+    if (!roles.includes(req.user.role))
+      return res.status(403).json({ error: "Permission denied" });
+    next();
+  };
+}
+
+function safeUser(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phone: u.phone,
+    role: u.role
+  };
+}
+
+app.get("/api/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ ok: true, database: true });
+  } catch {
+    res.status(503).json({ ok: false, database: false });
+  }
+});
+
+app.post("/api/register", async (req, res) => {
+  try {
+    const { name, email, phone, password, role: userRole } = req.body;
+
+    if (!name || !email || !phone || !password || password.length < 6)
+      return res.status(400).json({
+        error: "Name, email, phone and password (minimum 6 characters) are required"
+      });
+
+    if (!["passenger", "driver"].includes(userRole))
+      return res.status(400).json({ error: "Choose passenger or driver" });
+
+    const hash = await bcrypt.hash(password, 12);
+
+    const result = await pool.query(
+      `INSERT INTO users(name,email,phone,password_hash,role)
+       VALUES($1,$2,$3,$4,$5) RETURNING *`,
+      [name.trim(), email.trim().toLowerCase(), phone.trim(), hash, userRole]
+    );
+
+    const user = safeUser(result.rows[0]);
+
+    res.status(201).json({
+      token: jwt.sign(user, SECRET, { expiresIn: "7d" }),
+      user
+    });
+  } catch (e) {
+    res.status(400).json({
+      error: e.code === "23505"
+        ? "This email is already registered"
+        : "Could not register"
+    });
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const result = await pool.query(
+      "SELECT * FROM users WHERE email=$1",
+      [email]
+    );
+
+    if (!result.rowCount ||
+        !(await bcrypt.compare(
+          req.body.password || "",
+          result.rows[0].password_hash
+        ))) {
+      return res.status(401).json({
+        error: "Incorrect email or password"
+      });
+    }
+
+    const user = safeUser(result.rows[0]);
+
+    res.json({
+      token: jwt.sign(user, SECRET, { expiresIn: "7d" }),
+      user
+    });
+  } catch {
+    res.status(500).json({ error: "Login failed" });
+  }
+});
+
+app.get("/api/me", auth, (req, res) => {
+  res.json({ user: req.user });
+});
+
+app.post("/api/rides", auth, role("driver"), async (req, res) => {
+  try {
+    const {
+      origin, destination, date, time,
+      fare, seats, vehicle, notes
+    } = req.body;
+
+    const seatCount = Number(seats);
+    const fareAmount = Number(fare);
+
+    if (!origin || !destination || !date || !time ||
+        !Number.isInteger(seatCount) || seatCount < 1 ||
+        !Number.isFinite(fareAmount) || fareAmount < 0) {
+      return res.status(400).json({ error: "Please enter valid ride details" });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO rides
+       (driver_id,origin,destination,travel_date,travel_time,
+        fare,seats_total,seats_available,vehicle,notes)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING *`,
+      [
+        req.user.id, origin.trim(), destination.trim(),
+        date, time, fareAmount, seatCount,
+        vehicle || "Auto", notes || ""
+      ]
+    );
+
+    res.status(201).json({ ride: result.rows[0] });
+  } catch {
+    res.status(400).json({ error: "Could not publish ride. Check details." });
+  }
+});
+
+app.get("/api/rides", async (req, res) => {
+  try {
+    const { from = "", to = "", date = "" } = req.query;
+
+    const result = await pool.query(
+      `SELECT r.*, u.name AS driver_name, u.phone AS driver_phone
+       FROM rides r
+       JOIN users u ON u.id = r.driver_id
+       WHERE r.seats_available > 0
+       AND r.travel_date >= CURRENT_DATE
+       AND ($1='' OR r.origin ILIKE '%'||$1||'%')
+       AND ($2='' OR r.destination ILIKE '%'||$2||'%')
+       AND ($3='' OR r.travel_date=$3::date)
+       ORDER BY r.travel_date, r.travel_time
+       LIMIT 100`,
+      [from, to, date]
+    );
+
+    res.json({ rides: result.rows });
+  } catch {
+    res.status(500).json({ error: "Could not load rides" });
+  }
+});
+
+app.post("/api/bookings", auth, role("passenger"), async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const rideId = Number(req.body.rideId);
+    const seats = Number(req.body.seats || 1);
+
+    if (!Number.isInteger(rideId) ||
+        !Number.isInteger(seats) || seats < 1) {
+      return res.status(400).json({ error: "Invalid booking details" });
+    }
+
+    await client.query("BEGIN");
+
+    const result = await client.query(
+      "SELECT * FROM rides WHERE id=$1 FOR UPDATE",
+      [rideId]
+    );
+
+    if (!result.rowCount) throw new Error("Ride not found");
+
+    const ride = result.rows[0];
+
+    if (ride.driver_id === req.user.id)
+      throw new Error("You cannot book your own ride");
+
+    if (Number(ride.seats_available) < seats)
+      throw new Error("Not enough seats available");
+
+    const existing = await client.query(
+      "SELECT id FROM bookings WHERE ride_id=$1 AND passenger_id=$2",
+      [rideId, req.user.id]
+    );
+
+    if (existing.rowCount)
+      throw new Error("You have already booked this ride");
+
+    const booking = await client.query(
+      `INSERT INTO bookings(ride_id,passenger_id,seats)
+       VALUES($1,$2,$3) RETURNING *`,
+      [rideId, req.user.id, seats]
+    );
+
+    await client.query(
+      "UPDATE rides SET seats_available=seats_available-$1 WHERE id=$2",
+      [seats, rideId]
+    );
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      booking: booking.rows[0],
+      message: "Booking request sent to driver"
+    });
+  } catch (e) {
+    await client.query("ROLLBACK");
+    res.status(400).json({ error: e.message || "Booking failed" });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/bookings/mine", auth, async (req, res) => {
+  try {
+    const isDriver = req.user.role === "driver";
+
+    const query = isDriver
+      ? `SELECT b.*,r.origin,r.destination,r.travel_date,r.travel_time,
+                r.fare,u.name AS passenger_name,u.phone AS passenger_phone
+         FROM bookings b
+         JOIN rides r ON r.id=b.ride_id
+         JOIN users u ON u.id=b.passenger_id
+         WHERE r.driver_id=$1 ORDER BY b.created_at DESC`
+      : `SELECT b.*,r.origin,r.destination,r.travel_date,r.travel_time,
+                r.fare,u.name AS driver_name,u.phone AS driver_phone
+         FROM bookings b
+         JOIN rides r ON r.id=b.ride_id
+         JOIN users u ON u.id=r.driver_id
+         WHERE b.passenger_id=$1 ORDER BY b.created_at DESC`;
+
+    const result = await pool.query(query, [req.user.id]);
+    res.json({ bookings: result.rows });
+  } catch {
+    res.status(500).json({ error: "Could not load bookings" });
+  }
+});
+
+app.patch("/api/bookings/:id", auth, role("driver"), async (req, res) => {
+  const status = req.body.status;
+
+  if (!["accepted", "rejected", "completed"].includes(status))
+    return res.status(400).json({ error: "Invalid status" });
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const result = await client.query(
+      `SELECT b.*,r.driver_id
+       FROM bookings b JOIN rides r ON r.id=b.ride_id
+       WHERE b.id=$1 FOR UPDATE OF b,r`,
+      [req.params.id]
+    );
+
+    if (!result.rowCount ||
+        result.rows[0].driver_id !== req.user.id)
+      throw new Error("Booking not found");
+
+    const booking = result.rows[0];
+
+    if (booking.status !== "pending" &&
+        !(booking.status === "accepted" && status === "completed")) {
+      throw new Error("This booking cannot be changed");
+    }
+
+    await client.query(
+      "UPDATE bookings SET status=$1 WHERE id=$2",
+      [status, req.params.id]
+    );
+
+    if (status === "rejected") {
+      await client.query(
+        `UPDATE rides
+         SET seats_available=LEAST(seats_total,seats_available+$1)
+         WHERE id=$2`,
+        [booking.seats, booking.ride_id]
+      );
+    }
+
+    await client.query("COMMIT");
+    res.json({ ok: true });
+  } catch (e) {
+    await client.query("ROLLBACK");
+    res.status(400).json({ error: e.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/admin/summary", auth, role("admin"), async (req, res) => {
+  const [users, rides, bookings] = await Promise.all([
+    pool.query("SELECT role,COUNT(*)::int AS count FROM users GROUP BY role"),
+    pool.query("SELECT COUNT(*)::int AS count FROM rides"),
+    pool.query("SELECT status,COUNT(*)::int AS count FROM bookings GROUP BY status")
+  ]);
+
+  res.json({
+    users: users.rows,
+    rides: rides.rows[0].count,
+    bookings: bookings.rows
+  });
+});
+
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+const port = process.env.PORT || 3000;
+
+initDb()
+  .then(() => app.listen(port, () =>
+    console.log("Apni Sawari running on", port)
+  ))
+  .catch(error => {
+    console.error("Database initialization failed", error);
+    process.exit(1);
+  });
