@@ -329,6 +329,69 @@ app.get("/api/rides", async (req, res) => {
   }
 });
 
+// LangSearch web discovery (public web information, not live driver availability)
+app.get("/api/web-search", async (req, res) => {
+  const apiKey = process.env.LANGSEARCH_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ error: "Internet search is not configured yet. Add LANGSEARCH_API_KEY in Render Environment." });
+  }
+
+  const from = String(req.query.from || "").trim().slice(0, 120);
+  const to = String(req.query.to || "").trim().slice(0, 120);
+  if (!from && !to) {
+    return res.status(400).json({ error: "Please enter at least From or To location." });
+  }
+
+  const query = [
+    "India",
+    "auto rickshaw OR e-rickshaw OR local shared auto",
+    from ? "from " + from : "",
+    to ? "to " + to : "",
+    "auto stand contact local transport"
+  ].filter(Boolean).join(" ");
+
+  try {
+    const response = await fetch("https://api.langsearch.com/v1/web-search", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        query,
+        count: 8,
+        contents: { text: { max_characters: 1200 } }
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+
+    if (!response.ok) {
+      console.error("LangSearch HTTP error:", response.status);
+      return res.status(502).json({ error: "Internet search service returned an error. Please try again later." });
+    }
+
+    const payload = await response.json();
+    if (String(payload.code) !== "200") {
+      console.error("LangSearch API error:", payload.message || "Unknown error");
+      return res.status(502).json({ error: "Internet search could not be completed." });
+    }
+
+    const pages = payload.data?.webPages?.value || [];
+    res.json({
+      query,
+      results: pages.map(page => ({
+        title: page.name || "Search result",
+        url: page.url,
+        snippet: page.snippet || page.text || "",
+        date: page.datePublished || null
+      })).filter(page => page.url)
+    });
+  } catch (error) {
+    console.error("LangSearch request failed:", error.message);
+    res.status(502).json({ error: "Internet search is temporarily unavailable." });
+  }
+});
+
 // Passenger books a ride
 app.post("/api/bookings", auth, role("passenger"), async (req, res) => {
   const rideId = Number(req.body?.rideId);
