@@ -23,6 +23,7 @@ label{font-size:13px;font-weight:bold}
 .price{color:#c2410c;font-weight:bold}
 .small{color:#64748b;font-size:13px}
 .date-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 2px}.date-heading label{margin:0}.edit-date-btn{padding:8px 12px;margin:0;min-height:40px;white-space:nowrap}
+.date-parts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px;margin-top:8px}.date-parts input{margin:5px 0 8px;text-align:center}
 @media(max-width:550px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -55,10 +56,15 @@ label{font-size:13px;font-weight:bold}
 </div>
 <div class="full">
 <div class="date-heading">
-<label for="date">यात्रा की तारीख</label>
+<label>यात्रा की तारीख</label>
 <button class="edit-date-btn" type="button" onclick="editSearchDate()">✏️ Edit</button>
 </div>
-<input id="date" type="date">
+<div class="date-parts">
+<div><label for="dateDay">DD</label><input id="dateDay" type="text" inputmode="numeric" maxlength="2" placeholder="DD" aria-label="दिन"></div>
+<div><label for="dateMonth">MM</label><input id="dateMonth" type="text" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="महीना"></div>
+<div><label for="dateYear">YYYY</label><input id="dateYear" type="text" inputmode="numeric" maxlength="4" placeholder="YYYY" aria-label="साल"></div>
+</div>
+<p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं।</p>
 </div>
 </div>
 <button onclick="searchRides()">ऑटो खोजें</button>
@@ -215,9 +221,23 @@ return String(value??"").replace(/[&<>"']/g,c=>({
 }
 
 function editSearchDate(){
-const dateField=$("date");
-dateField.focus();
-if(typeof dateField.showPicker==="function") dateField.showPicker();
+$("dateDay").focus();
+}
+
+function getSearchDate(){
+const day=$("dateDay").value.trim();
+const month=$("dateMonth").value.trim();
+const year=$("dateYear").value.trim();
+if(!day&&!month&&!year)return "";
+if(!/^\\d{1,2}$/.test(day)||!/^\\d{1,2}$/.test(month)||!/^\\d{4}$/.test(year)){
+throw Error("तारीख DD, MM और YYYY तीनों भरें।");
+}
+const d=Number(day),m=Number(month),y=Number(year);
+const check=new Date(y,m-1,d);
+if(y<1000||m<1||m>12||d<1||check.getFullYear()!==y||check.getMonth()!==m-1||check.getDate()!==d){
+throw Error("सही तारीख भरें। उदाहरण: 05 / 12 / 2026");
+}
+return `${year.padStart(4,"0")}-${month.padStart(2,"0")}-${day.padStart(2,"0")}`;
 }
 
 async function searchRides(){
@@ -226,7 +246,7 @@ $("webResults").innerHTML="<p class=\"small\">इंटरनेट पर ख�
 const params=new URLSearchParams({
 from:$("from").value,
 to:$("to").value,
-date:$("date").value
+date:getSearchDate()
 });
 const data=await api("/api/rides?"+params);
 $("rides").innerHTML=data.rides.length?
