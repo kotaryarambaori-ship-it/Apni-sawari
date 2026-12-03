@@ -1,375 +1,80 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Apni Sawari - Auto Booking</title>
+<title>Apni Sawari - ऑटो खोजें</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
-header{background:linear-gradient(120deg,#075985,#0e7490);color:white;padding:22px 14px}
-main{max-width:800px;margin:auto;padding:12px}
-h1{margin:0}h2{font-size:20px}
-nav{display:flex;gap:7px;flex-wrap:wrap;margin-top:15px}
-button{background:#075985;color:white;border:0;border-radius:9px;padding:11px 14px;margin:4px;cursor:pointer}
-.card{background:white;padding:16px;border-radius:13px;margin:12px 0;box-shadow:0 2px 10px #0001}
-input,select{width:100%;padding:12px;margin:5px 0 12px;border:1px solid #cbd5e1;border-radius:8px}
-label{font-size:13px;font-weight:bold}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.full{grid-column:1/-1}
-.hidden{display:none}
-.ride{border:1px solid #ddd;padding:12px;border-radius:10px;margin:10px 0}
-.price{color:#c2410c;font-weight:bold}
-.small{color:#64748b;font-size:13px}
-.date-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 2px}.date-heading label{margin:0}.edit-date-btn{padding:8px 12px;margin:0;min-height:40px;white-space:nowrap}
-.date-parts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px;margin-top:8px}.date-parts input{margin:5px 0 8px;text-align:center}
-@media(max-width:550px){.grid{grid-template-columns:1fr}}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#075985,#0e7490);color:white;padding:24px 16px;text-align:center}
+h1{margin:0;font-size:28px}header p{margin:8px 0 0}main{max-width:720px;margin:18px auto;padding:0 12px}
+.card{background:#fff;padding:18px;border-radius:14px;box-shadow:0 2px 12px #0001}
+h2{margin:0 0 18px;font-size:21px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:14px;font-weight:bold;margin:0 0 5px}
+input{width:100%;min-height:48px;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px;margin-bottom:12px}
+.date-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.date-parts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px}
+button{min-height:48px;padding:12px 18px;border:0;border-radius:9px;background:#075985;color:white;font-size:16px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6}.edit-date-btn{min-height:40px;padding:8px 12px;font-size:14px}
+#searchButton{width:100%;margin-top:6px}.small{color:#64748b;font-size:13px;line-height:1.5}
+#rides{margin-top:18px}.ride{border:1px solid #dbe3eb;padding:14px;border-radius:10px;margin:10px 0}
+.route{font-weight:bold;font-size:18px}.price{color:#c2410c;font-weight:bold;font-size:18px}
+.status{color:#166534;font-weight:bold}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-
-<header>
-<h1>🚕 Apni Sawari</h1>
-<p>अपने गाँव और शहर के लिए ऑटो बुक करें</p>
-<nav>
-<button onclick="show('search')">ऑटो खोजें</button>
-<button onclick="show('publish')">Driver Ride डालें</button>
-<button onclick="show('account')">Login / Register</button>
-<button onclick="show('mine')">मेरी बुकिंग</button>
-</nav>
-</header>
-
-<main>
-<div id="message" class="card hidden"></div>
-
-<section id="search" class="card">
-<h2>अपनी सवारी खोजें</h2>
+<header><h1>🚕 Apni Sawari</h1><p>अपने रूट पर उपलब्ध ऑटो खोजें</p></header>
+<main><section class="card">
+<h2>ऑटो खोजें</h2>
 <div class="grid">
-<div>
-<label>कहाँ से</label>
-<input id="from" placeholder="जैसे Bara">
+<div><label for="from">कहाँ से</label><input id="from" placeholder="गाँव या शहर का नाम" autocomplete="off"></div>
+<div><label for="to">कहाँ तक</label><input id="to" placeholder="गाँव या शहर का नाम" autocomplete="off"></div>
 </div>
-<div>
-<label>कहाँ तक</label>
-<input id="to" placeholder="जैसे Prayagraj">
-</div>
-<div class="full">
-<div class="date-heading">
-<label>यात्रा की तारीख</label>
-<button class="edit-date-btn" type="button" onclick="editSearchDate()">✏️ Edit</button>
-</div>
+<div class="date-heading"><label>यात्रा की तारीख</label><button class="edit-date-btn" type="button" id="editDate">✏️ Edit</button></div>
 <div class="date-parts">
-<div><label for="dateDay">DD</label><input id="dateDay" type="text" inputmode="numeric" maxlength="2" placeholder="DD" aria-label="दिन"></div>
-<div><label for="dateMonth">MM</label><input id="dateMonth" type="text" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="महीना"></div>
-<div><label for="dateYear">YYYY</label><input id="dateYear" type="text" inputmode="numeric" maxlength="4" placeholder="YYYY" aria-label="साल"></div>
+<div><label for="dateDay">DD</label><input id="dateDay" inputmode="numeric" maxlength="2" placeholder="DD"></div>
+<div><label for="dateMonth">MM</label><input id="dateMonth" inputmode="numeric" maxlength="2" placeholder="MM"></div>
+<div><label for="dateYear">YYYY</label><input id="dateYear" inputmode="numeric" maxlength="4" placeholder="YYYY"></div>
 </div>
 <p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं।</p>
-</div>
-</div>
 <button id="searchButton" type="button">ऑटो खोजें</button>
-<div id="rides"></div>
-<hr>
-<h3>🌐 इंटरनेट पर मिली जानकारी</h3>
-<p class="small">यह सार्वजनिक वेबसाइटों की जानकारी है। इससे ड्राइवर की लाइव उपलब्धता या सीट की पुष्टि नहीं होती।</p>
-<div id="webResults"></div>
-</section>
-
-<section id="publish" class="card hidden">
-<h2>Driver अपनी Ride डालें</h2>
-<div class="grid">
-<div><label>कहाँ से</label><input id="origin"></div>
-<div><label>कहाँ तक</label><input id="destination"></div>
-<div><label>तारीख</label><input id="travelDate" type="date"></div>
-<div><label>समय</label><input id="travelTime" type="time"></div>
-<div><label>किराया प्रति सीट ₹</label><input id="fare" type="number" min="0"></div>
-<div><label>खाली सीटें</label><input id="seats" type="number" min="1" value="3"></div>
-<div><label>गाड़ी</label><input id="vehicle" value="Auto"></div>
-<div><label>अन्य जानकारी</label><input id="notes"></div>
-</div>
-<button onclick="publishRide()">Ride प्रकाशित करें</button>
-</section>
-
-<section id="account" class="card hidden">
-<h2>Login / Register</h2>
-<label>नाम (Register)</label>
-<input id="name" placeholder="पूरा नाम">
-<label>मोबाइल</label>
-<input id="phone" placeholder="मोबाइल नंबर">
-<label>Email</label>
-<input id="email" type="email" placeholder="email@example.com">
-<label>Password (कम से कम 6 अक्षर)</label>
-<input id="password" type="password">
-<label>Account चुनें</label>
-<select id="role">
-<option value="passenger">Passenger / यात्री</option>
-<option value="driver">Driver / चालक</option>
-</select>
-<button onclick="register()">Register</button>
-<button onclick="login()">Login</button>
-<p id="profile"></p>
-<button onclick="logout()">Logout</button>
-</section>
-
-<section id="mine" class="card hidden">
-<h2>मेरी बुकिंग</h2>
-<button onclick="loadMine()">Refresh</button>
-<div id="bookings"></div>
-</section>
-
-<section class="card">
-<h2>Apni Sawari के बारे में</h2>
-<p class="small">
-Driver अपनी यात्रा प्रकाशित करेगा। यात्री उपलब्ध यात्रा खोजकर
-बुकिंग अनुरोध भेज सकेंगे। Driver बुकिंग स्वीकार या अस्वीकार कर सकेगा।
-यात्रा और किराया पहले Driver से पक्का कर लें।
-</p>
-</section>
-</main>
-
+<div id="rides" aria-live="polite"></div>
+</section></main>
 <script>
-let token=localStorage.getItem("as_token")||"";
-let me=JSON.parse(localStorage.getItem("as_user")||"null");
-
 const $=id=>document.getElementById(id);
-
-function message(t){
-$("message").textContent=t;
-$("message").classList.remove("hidden");
-window.scrollTo(0,0);
-}
-
-function show(id){
-["search","publish","account","mine"].forEach(x=>{
-$(x).classList.toggle("hidden",x!==id);
-});
-if(id==="mine")loadMine();
-if(id==="account")profile();
-}
-
-async function api(url,options={}){
-options.headers={
-"Content-Type":"application/json",
-...(token?{Authorization:"Bearer "+token}:{}),
-...(options.headers||{})
-};
-const response=await fetch(url,options);
-const data=await response.json().catch(()=>({}));
-if(!response.ok)throw Error(data.error||"Request failed");
-return data;
-}
-
-function save(data){
-token=data.token;
-me=data.user;
-localStorage.setItem("as_token",token);
-localStorage.setItem("as_user",JSON.stringify(me));
-profile();
-}
-
-async function register(){
-try{
-const data=await api("/api/register",{
-method:"POST",
-body:JSON.stringify({
-name:$("name").value,
-phone:$("phone").value,
-email:$("email").value,
-password:$("password").value,
-role:$("role").value
-})
-});
-save(data);
-message("Register सफल हुआ। स्वागत है "+me.name);
-}catch(e){message(e.message);}
-}
-
-async function login(){
-try{
-const data=await api("/api/login",{
-method:"POST",
-body:JSON.stringify({
-email:$("email").value,
-password:$("password").value
-})
-});
-save(data);
-message("Login सफल हुआ");
-}catch(e){message(e.message);}
-}
-
-function logout(){
-token="";
-me=null;
-localStorage.removeItem("as_token");
-localStorage.removeItem("as_user");
-profile();
-message("Logout हो गया");
-}
-
-function profile(){
-$("profile").textContent=me?
-"Login: "+me.name+" ("+me.role+")":
-"अभी Login नहीं है";
-}
-
-function esc(value){
-return String(value??"").replace(/[&<>"']/g,c=>({
-"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;'
-,"'":"&#39;"
-}[c]));
-}
-
-function editSearchDate(){
-$("dateDay").focus();
-}
-
+function escapeHtml(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function getSearchDate(){
-const day=$("dateDay").value.trim();
-const month=$("dateMonth").value.trim();
-const year=$("dateYear").value.trim();
-if(!day&&!month&&!year)return "";
-if(!/^\d{1,2}$/.test(day)||!/^\d{1,2}$/.test(month)||!/^\d{4}$/.test(year)){
-throw Error("तारीख DD, MM और YYYY तीनों भरें।");
+ const day=$("dateDay").value.trim(),month=$("dateMonth").value.trim(),year=$("dateYear").value.trim();
+ if(!day&&!month&&!year)return "";
+ if(!/^\d{1,2}$/.test(day)||!/^\d{1,2}$/.test(month)||!/^\d{4}$/.test(year))throw Error("तारीख DD, MM और YYYY तीनों भरें।");
+ const d=Number(day),m=Number(month),y=Number(year),check=new Date(y,m-1,d);
+ if(y<1000||m<1||m>12||d<1||check.getFullYear()!==y||check.getMonth()!==m-1||check.getDate()!==d)throw Error("सही तारीख भरें।");
+ return year.padStart(4,"0")+"-"+month.padStart(2,"0")+"-"+day.padStart(2,"0");
 }
-const d=Number(day),m=Number(month),y=Number(year);
-const check=new Date(y,m-1,d);
-if(y<1000||m<1||m>12||d<1||check.getFullYear()!==y||check.getMonth()!==m-1||check.getDate()!==d){
-throw Error("सही तारीख भरें। उदाहरण: 05 / 12 / 2026");
-}
-return `${year.padStart(4,"0")}-${month.padStart(2,"0")}-${day.padStart(2,"0")}`;
-}
-
-async function searchRides(){
-  const button = $("searchButton");
-  const ridesBox = $("rides");
-  const webBox = $("webResults");
-  const from = $("from").value.trim();
-  const to = $("to").value.trim();
-
-  try {
-    const date = getSearchDate();
-    if (!from && !to) {
-      message("कृपया 'कहाँ से' या 'कहाँ तक' में जगह लिखें।");
-      $("from").focus();
-      return;
-    }
-
-    button.disabled = true;
-    button.textContent = "खोज रहे हैं...";
-    ridesBox.innerHTML = "<p class='small'>आपकी यात्रा की Ride खोजी जा रही है...</p>";
-    webBox.innerHTML = "<p class='small'>इंटरनेट पर जानकारी खोजी जा रही है...</p>";
-
-    try {
-      const params = new URLSearchParams({ from, to, date });
-      const data = await api("/api/rides?" + params);
-      ridesBox.innerHTML = data.rides && data.rides.length
-        ? data.rides.map(r => `
-          <div class="ride">
-            <b>${esc(r.origin)} → ${esc(r.destination)}</b>
-            <p class="price">₹${esc(r.fare)} प्रति सीट</p>
-            <p>${esc(r.travel_date)} · ${esc(r.travel_time)}</p>
-            <p>${esc(r.vehicle)} · ${esc(r.seats_available)} सीट उपलब्ध</p>
-            <p class="small">Driver: ${esc(r.driver_name)} · ${esc(r.driver_phone)}</p>
-            <label>सीटें</label>
-            <input id="seat${r.id}" type="number" min="1" max="${r.seats_available}" value="1">
-            <button type="button" onclick="book(${r.id})">बुकिंग भेजें</button>
-          </div>`).join("")
-        : "<p>इस तारीख और रूट पर अभी कोई Driver-पोस्ट की हुई Ride नहीं मिली।</p>";
-    } catch (e) {
-      ridesBox.innerHTML = "<p class='small'>Ride खोजने में समस्या: " + esc(e.message) + "</p>";
-    }
-
-    try {
-      const webParams = new URLSearchParams({ from, to });
-      const webData = await api("/api/web-search?" + webParams);
-      webBox.innerHTML = webData.results && webData.results.length
-        ? webData.results.map(r => "<div class='ride'><b>" + esc(r.title) + "</b><p class='small'>" + esc(r.snippet) + "</p><a href='" + esc(r.url) + "' target='_blank' rel='noopener noreferrer'>वेबसाइट खोलें ↗</a></div>").join("")
-        : "<p>इंटरनेट पर कोई उपयोगी परिणाम नहीं मिला।</p>";
-    } catch (e) {
-      webBox.innerHTML = "<p class='small'>इंटरनेट खोज में समस्या: " + esc(e.message) + "</p>";
-    }
-  } catch (e) {
-    message(e.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = "ऑटो खोजें";
-  }
-}
-
-async function book(id){
-if(!token){
-message("पहले Passenger Login करें");
-show("account");
-return;
-}
-try{
-const seats=Number($("seat"+id).value);
-const data=await api("/api/bookings",{
-method:"POST",
-body:JSON.stringify({rideId:id,seats})
+$("editDate").addEventListener("click",function(){$("dateDay").focus();});
+$("searchButton").addEventListener("click",async function(){
+ const button=$("searchButton"),box=$("rides"),from=$("from").value.trim(),to=$("to").value.trim();
+ try{
+  const date=getSearchDate();
+  if(!from||!to){box.innerHTML="<p>कृपया कहाँ से और कहाँ तक दोनों जगह भरें।</p>";return;}
+  button.disabled=true;button.textContent="ऑटो खोज रहे हैं...";
+  box.innerHTML="<p class='small'>इस रूट पर ऑटो खोजे जा रहे हैं...</p>";
+  const params=new URLSearchParams({from:from,to:to,date:date});
+  const response=await fetch("/api/rides?"+params.toString());
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||"ऑटो खोजने में समस्या हुई।");
+  const autos=Array.isArray(data.rides)?data.rides:[];
+  box.innerHTML=autos.length?autos.map(function(auto){
+   return "<article class='ride'><div class='route'>"+escapeHtml(auto.origin)+" → "+escapeHtml(auto.destination)+"</div>"+
+    "<p class='price'>₹"+escapeHtml(auto.fare)+" प्रति सीट</p>"+
+    "<p>"+escapeHtml(auto.travel_date)+" · "+escapeHtml(auto.travel_time)+"</p>"+
+    "<p>"+escapeHtml(auto.vehicle||"ऑटो")+" · "+escapeHtml(auto.seats_available)+" सीट उपलब्ध</p>"+
+    "<p class='status'>ऑटो उपलब्धता की सूची</p></article>";
+  }).join(""):"<p>इस रूट और तारीख पर अभी कोई ऑटो सूचीबद्ध नहीं है। बाद में फिर खोजें।</p>";
+ }catch(error){box.innerHTML="<p>"+escapeHtml(error.message)+"</p>";}
+ finally{button.disabled=false;button.textContent="ऑटो खोजें";}
 });
-message(data.message);
-searchRides();
-}catch(e){message(e.message);}
-}
-
-async function publishRide(){
-try{
-const data=await api("/api/rides",{
-method:"POST",
-body:JSON.stringify({
-origin:$("origin").value,
-destination:$("destination").value,
-date:$("travelDate").value,
-time:$("travelTime").value,
-fare:$("fare").value,
-seats:$("seats").value,
-vehicle:$("vehicle").value,
-notes:$("notes").value
-})
-});
-message("Ride प्रकाशित हो गई। ID: "+data.ride.id);
-show("search");
-}catch(e){message(e.message);}
-}
-
-async function loadMine(){
-try{
-const data=await api("/api/bookings/mine");
-$("bookings").innerHTML=data.bookings.length?
-data.bookings.map(b=>`
-<div class="ride">
-<b>${esc(b.origin)} → ${esc(b.destination)}</b>
-<p>${b.travel_date} · ${b.travel_time}</p>
-<p>किराया: ₹${b.fare} · सीटें: ${b.seats}</p>
-<p>Status: <b>${esc(b.status)}</b></p>
-<p class="small">${
-me.role==="driver"?
-"यात्री: "+esc(b.passenger_name)+" · "+esc(b.passenger_phone):
-"Driver: "+esc(b.driver_name)+" · "+esc(b.driver_phone)
-}</p>
-${me.role==="driver"&&b.status==="pending"?
-`<button onclick="changeBooking(${b.id},'accepted')">Accept</button>
-<button onclick="changeBooking(${b.id},'rejected')">Reject</button>`:""}
-${me.role==="driver"&&b.status==="accepted"?
-`<button onclick="changeBooking(${b.id},'completed')">Completed</button>`:""}
-</div>`).join(""):"अभी कोई Booking नहीं है।";
-}catch(e){message(e.message);}
-}
-
-async function changeBooking(id,status){
-try{
-await api("/api/bookings/"+id,{
-method:"PATCH",
-body:JSON.stringify({status})
-});
-loadMine();
-}catch(e){message(e.message);}
-}
-
-profile();
-$("searchButton").addEventListener("click", searchRides);
 </script>
 </body>
 </html>
