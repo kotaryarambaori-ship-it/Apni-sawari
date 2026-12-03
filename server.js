@@ -297,35 +297,51 @@ app.post("/api/rides", auth, role("driver"), async (req, res) => {
   }
 });
 
-// Search rides
+// Auto-only route search. Never expose driver identity or contact details.
 app.get("/api/rides", async (req, res) => {
   try {
-    const {
-      from = "",
-      to = "",
-      date = ""
-    } = req.query;
+    const from = String(req.query.from || "").trim().slice(0, 120);
+    const to = String(req.query.to || "").trim().slice(0, 120);
+    const date = String(req.query.date || "").trim();
+
+    if (!from || !to) {
+      return res.status(400).json({ error: "कहाँ से और कहाँ तक दोनों जगह भरें।" });
+    }
+
+    if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+      return res.status(400).json({ error: "तारीख YYYY-MM-DD में सही भरें।" });
+    }
+
+    if (date) {
+      const parsed = new Date(date + "T00:00:00Z");
+      if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+        return res.status(400).json({ error: "सही यात्रा तारीख भरें।" });
+      }
+    }
 
     const result = await pool.query(
-      `SELECT r.*,
-              u.name AS driver_name,
-              u.phone AS driver_phone
-       FROM rides r
-       JOIN users u ON u.id = r.driver_id
-       WHERE r.seats_available > 0
-         AND r.travel_date >= CURRENT_DATE
-         AND ($1 = '' OR r.origin ILIKE '%' || $1 || '%')
-         AND ($2 = '' OR r.destination ILIKE '%' || $2 || '%')
-         AND ($3 = '' OR r.travel_date = $3::date)
-       ORDER BY r.travel_date, r.travel_time
+      `SELECT id, origin, destination, travel_date, travel_time,
+              fare, seats_available, vehicle
+       FROM rides
+       WHERE seats_available > 0
+         AND travel_date >= CURRENT_DATE
+         AND origin ILIKE '%' || $1 || '%'
+         AND destination ILIKE '%' || $2 || '%'
+         AND ($3 = '' OR travel_date = $3::date)
+       ORDER BY travel_date ASC, travel_time ASC
        LIMIT 100`,
       [from, to, date]
     );
 
-    res.json({ rides: result.rows });
+    res.set("Cache-Control", "no-store");
+    res.json({
+      rides: result.rows,
+      count: result.rowCount,
+      source: "listed_auto_trips"
+    });
   } catch (error) {
-    console.error("Search rides error:", error.message);
-    res.status(500).json({ error: "Could not load rides" });
+    console.error("Auto search error:", error.message);
+    res.status(500).json({ error: "ऑटो खोजने में समस्या हुई। थोड़ी देर बाद फिर कोशिश करें।" });
   }
 });
 
