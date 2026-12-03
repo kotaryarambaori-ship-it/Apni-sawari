@@ -67,7 +67,7 @@ label{font-size:13px;font-weight:bold}
 <p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं।</p>
 </div>
 </div>
-<button onclick="searchRides()">ऑटो खोजें</button>
+<button id="searchButton" type="button">ऑटो खोजें</button>
 <div id="rides"></div>
 <hr>
 <h3>🌐 इंटरनेट पर मिली जानकारी</h3>
@@ -241,36 +241,60 @@ return `${year.padStart(4,"0")}-${month.padStart(2,"0")}-${day.padStart(2,"0")}`
 }
 
 async function searchRides(){
-try{
-$("webResults").innerHTML="<p class=\"small\">इंटरनेट पर खोज रहे हैं...</p>";
-const params=new URLSearchParams({
-from:$("from").value,
-to:$("to").value,
-date:getSearchDate()
-});
-const data=await api("/api/rides?"+params);
-$("rides").innerHTML=data.rides.length?
-data.rides.map(r=>`
-<div class="ride">
-<b>${esc(r.origin)} → ${esc(r.destination)}</b>
-<p class="price">₹${r.fare} प्रति सीट</p>
-<p>${r.travel_date} · ${r.travel_time}</p>
-<p>${esc(r.vehicle)} · ${r.seats_available} सीट उपलब्ध</p>
-<p class="small">Driver: ${esc(r.driver_name)} · ${esc(r.driver_phone)}</p>
-<label>सीटें</label>
-<input id="seat${r.id}" type="number" min="1"
-max="${r.seats_available}" value="1">
-<button onclick="book(${r.id})">बुकिंग भेजें</button>
-</div>`).join(""):"<p>अभी कोई Ride उपलब्ध नहीं है।</p>";
-}catch(e){message(e.message);}
-try{
-const webParams=new URLSearchParams({from:$("from").value,to:$("to").value});
-const webData=await api("/api/web-search?"+webParams);
-$("webResults").innerHTML=webData.results.length?
-webData.results.map(r=>"<div class=\"ride\"><b>"+esc(r.title)+"</b><p class=\"small\">"+esc(r.snippet)+"</p><a href=\""+esc(r.url)+"\" target=\"_blank\" rel=\"noopener noreferrer\">वेबसाइट खोलें ↗</a></div>").join(""):"<p>इंटरनेट पर कोई उपयोगी परिणाम नहीं मिला।</p>";
-}catch(e){
-$("webResults").innerHTML="<p class=\"small\">"+esc(e.message)+"</p>";
-}
+  const button = $("searchButton");
+  const ridesBox = $("rides");
+  const webBox = $("webResults");
+  const from = $("from").value.trim();
+  const to = $("to").value.trim();
+
+  try {
+    const date = getSearchDate();
+    if (!from && !to) {
+      message("कृपया 'कहाँ से' या 'कहाँ तक' में जगह लिखें।");
+      $("from").focus();
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "खोज रहे हैं...";
+    ridesBox.innerHTML = "<p class='small'>आपकी यात्रा की Ride खोजी जा रही है...</p>";
+    webBox.innerHTML = "<p class='small'>इंटरनेट पर जानकारी खोजी जा रही है...</p>";
+
+    try {
+      const params = new URLSearchParams({ from, to, date });
+      const data = await api("/api/rides?" + params);
+      ridesBox.innerHTML = data.rides && data.rides.length
+        ? data.rides.map(r => `
+          <div class="ride">
+            <b>${esc(r.origin)} → ${esc(r.destination)}</b>
+            <p class="price">₹${esc(r.fare)} प्रति सीट</p>
+            <p>${esc(r.travel_date)} · ${esc(r.travel_time)}</p>
+            <p>${esc(r.vehicle)} · ${esc(r.seats_available)} सीट उपलब्ध</p>
+            <p class="small">Driver: ${esc(r.driver_name)} · ${esc(r.driver_phone)}</p>
+            <label>सीटें</label>
+            <input id="seat${r.id}" type="number" min="1" max="${r.seats_available}" value="1">
+            <button type="button" onclick="book(${r.id})">बुकिंग भेजें</button>
+          </div>`).join("")
+        : "<p>इस तारीख और रूट पर अभी कोई Driver-पोस्ट की हुई Ride नहीं मिली।</p>";
+    } catch (e) {
+      ridesBox.innerHTML = "<p class='small'>Ride खोजने में समस्या: " + esc(e.message) + "</p>";
+    }
+
+    try {
+      const webParams = new URLSearchParams({ from, to });
+      const webData = await api("/api/web-search?" + webParams);
+      webBox.innerHTML = webData.results && webData.results.length
+        ? webData.results.map(r => "<div class='ride'><b>" + esc(r.title) + "</b><p class='small'>" + esc(r.snippet) + "</p><a href='" + esc(r.url) + "' target='_blank' rel='noopener noreferrer'>वेबसाइट खोलें ↗</a></div>").join("")
+        : "<p>इंटरनेट पर कोई उपयोगी परिणाम नहीं मिला।</p>";
+    } catch (e) {
+      webBox.innerHTML = "<p class='small'>इंटरनेट खोज में समस्या: " + esc(e.message) + "</p>";
+    }
+  } catch (e) {
+    message(e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "ऑटो खोजें";
+  }
 }
 
 async function book(id){
@@ -345,7 +369,7 @@ loadMine();
 }
 
 profile();
-searchRides();
+$("searchButton").addEventListener("click", searchRides);
 </script>
 </body>
 </html>
