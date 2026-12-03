@@ -59,6 +59,10 @@ label{font-size:13px;font-weight:bold}
 </div>
 <button onclick="searchRides()">ऑटो खोजें</button>
 <div id="rides"></div>
+<hr>
+<h3>🌐 इंटरनेट पर मिली जानकारी</h3>
+<p class="small">यह सार्वजनिक वेबसाइटों की जानकारी है। इससे ड्राइवर की लाइव उपलब्धता या सीट की पुष्टि नहीं होती।</p>
+<div id="webResults"></div>
 </section>
 
 <section id="publish" class="card hidden">
@@ -208,6 +212,7 @@ return String(value??"").replace(/[&<>"']/g,c=>({
 
 async function searchRides(){
 try{
+$("webResults").innerHTML="<p class=\"small\">इंटरनेट पर खोज रहे हैं...</p>";
 const params=new URLSearchParams({
 from:$("from").value,
 to:$("to").value,
@@ -228,6 +233,14 @@ max="${r.seats_available}" value="1">
 <button onclick="book(${r.id})">बुकिंग भेजें</button>
 </div>`).join(""):"<p>अभी कोई Ride उपलब्ध नहीं है।</p>";
 }catch(e){message(e.message);}
+try{
+const webParams=new URLSearchParams({from:$("from").value,to:$("to").value});
+const webData=await api("/api/web-search?"+webParams);
+$("webResults").innerHTML=webData.results.length?
+webData.results.map(r=>"<div class=\"ride\"><b>"+esc(r.title)+"</b><p class=\"small\">"+esc(r.snippet)+"</p><a href=\""+esc(r.url)+"\" target=\"_blank\" rel=\"noopener noreferrer\">वेबसाइट खोलें ↗</a></div>").join(""):"<p>इंटरनेट पर कोई उपयोगी परिणाम नहीं मिला।</p>";
+}catch(e){
+$("webResults").innerHTML="<p class=\"small\">"+esc(e.message)+"</p>";
+}
 }
 
 async function book(id){
