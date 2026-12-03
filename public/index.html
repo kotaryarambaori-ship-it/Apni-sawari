@@ -58,6 +58,7 @@ label{font-size:13px;font-weight:bold}
 </div>
 </div>
 <button onclick="searchRides()">ऑटो खोजें</button>
+<button type="button" onclick="editSearchDate()">✏️ तारीख बदलें</button>
 <div id="rides"></div>
 <hr>
 <h3>🌐 इंटरनेट पर मिली जानकारी</h3>
@@ -208,6 +209,12 @@ return String(value??"").replace(/[&<>"']/g,c=>({
 "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;'
 ,"'":"&#39;"
 }[c]));
+}
+
+function editSearchDate(){
+const dateField=$("date");
+dateField.focus();
+if(typeof dateField.showPicker==="function") dateField.showPicker();
 }
 
 async function searchRides(){
