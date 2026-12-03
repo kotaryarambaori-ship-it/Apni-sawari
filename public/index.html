@@ -229,7 +229,7 @@ const day=$("dateDay").value.trim();
 const month=$("dateMonth").value.trim();
 const year=$("dateYear").value.trim();
 if(!day&&!month&&!year)return "";
-if(!/^\\d{1,2}$/.test(day)||!/^\\d{1,2}$/.test(month)||!/^\\d{4}$/.test(year)){
+if(!/^\d{1,2}$/.test(day)||!/^\d{1,2}$/.test(month)||!/^\d{4}$/.test(year)){
 throw Error("तारीख DD, MM और YYYY तीनों भरें।");
 }
 const d=Number(day),m=Number(month),y=Number(year);
