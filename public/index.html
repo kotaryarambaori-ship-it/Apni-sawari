@@ -37,7 +37,7 @@ button:disabled{opacity:.6}.edit-date-btn{min-height:40px;padding:8px 12px;font-
 <div><label for="dateMonth">MM</label><input id="dateMonth" inputmode="numeric" maxlength="2" placeholder="MM"></div>
 <div><label for="dateYear">YYYY</label><input id="dateYear" inputmode="numeric" maxlength="4" placeholder="YYYY"></div>
 </div>
-<p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं।</p>
+<p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं। यहाँ केवल डेटाबेस में दर्ज और उपलब्ध ऑटो दिखेंगे।</p>
 <button id="searchButton" type="button">ऑटो खोजें</button>
 <div id="rides" aria-live="polite"></div>
 </section></main>
@@ -68,10 +68,10 @@ $("searchButton").addEventListener("click",async function(){
   box.innerHTML=autos.length?autos.map(function(auto){
    return "<article class='ride'><div class='route'>"+escapeHtml(auto.origin)+" → "+escapeHtml(auto.destination)+"</div>"+
     "<p class='price'>₹"+escapeHtml(auto.fare)+" प्रति सीट</p>"+
-    "<p>"+escapeHtml(auto.travel_date)+" · "+escapeHtml(auto.travel_time)+"</p>"+
+    "<p>"+escapeHtml(new Date(auto.travel_date).toLocaleDateString("hi-IN",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"}))+" · "+escapeHtml(auto.travel_time)+"</p>"+
     "<p>"+escapeHtml(auto.vehicle||"ऑटो")+" · "+escapeHtml(auto.seats_available)+" सीट उपलब्ध</p>"+
     "<p class='status'>ऑटो उपलब्धता की सूची</p></article>";
-  }).join(""):"<p>इस रूट और तारीख पर अभी कोई ऑटो सूचीबद्ध नहीं है। बाद में फिर खोजें।</p>";
+  }).join(""):"<p>इस रूट और तारीख पर अभी डेटाबेस में कोई उपलब्ध ऑटो दर्ज नहीं है। इसका मतलब यह नहीं कि सड़क पर ऑटो नहीं हैं—अभी इस ऐप में उस रूट की ऑटो उपलब्धता की सूची नहीं मिली।</p>";
  }catch(error){box.innerHTML="<p>"+escapeHtml(error.message)+"</p>";}
  finally{button.disabled=false;button.textContent="ऑटो खोजें";}
 });
