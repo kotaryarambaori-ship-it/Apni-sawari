@@ -22,6 +22,7 @@ label{font-size:13px;font-weight:bold}
 .ride{border:1px solid #ddd;padding:12px;border-radius:10px;margin:10px 0}
 .price{color:#c2410c;font-weight:bold}
 .small{color:#64748b;font-size:13px}
+.date-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 2px}.date-heading label{margin:0}.edit-date-btn{padding:8px 12px;margin:0;min-height:40px;white-space:nowrap}
 @media(max-width:550px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -53,12 +54,14 @@ label{font-size:13px;font-weight:bold}
 <input id="to" placeholder="जैसे Prayagraj">
 </div>
 <div class="full">
-<label>यात्रा की तारीख</label>
+<div class="date-heading">
+<label for="date">यात्रा की तारीख</label>
+<button class="edit-date-btn" type="button" onclick="editSearchDate()">✏️ Edit</button>
+</div>
 <input id="date" type="date">
 </div>
 </div>
 <button onclick="searchRides()">ऑटो खोजें</button>
-<button type="button" onclick="editSearchDate()">✏️ तारीख बदलें</button>
 <div id="rides"></div>
 <hr>
 <h3>🌐 इंटरनेट पर मिली जानकारी</h3>
