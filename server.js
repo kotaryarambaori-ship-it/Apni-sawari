@@ -308,7 +308,7 @@ app.get("/api/rides", async (req, res) => {
       return res.status(400).json({ error: "कहाँ से और कहाँ तक दोनों जगह भरें।" });
     }
 
-    if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ error: "तारीख YYYY-MM-DD में सही भरें।" });
     }
 
