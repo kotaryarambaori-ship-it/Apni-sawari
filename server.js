@@ -67,6 +67,23 @@ async function initDb() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS live_autos (
+      id SERIAL PRIMARY KEY,
+      driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      origin TEXT NOT NULL,
+      destination TEXT NOT NULL,
+      pickup_location TEXT NOT NULL,
+      travel_date DATE NOT NULL,
+      fare NUMERIC(10,2) CHECK (fare >= 0),
+      vehicle TEXT NOT NULL DEFAULT 'Auto',
+      available_until TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS live_autos_route_date_idx
+      ON live_autos (travel_date, available_until);
+
     CREATE TABLE IF NOT EXISTS bookings (
       id SERIAL PRIMARY KEY,
       ride_id INTEGER NOT NULL
@@ -342,6 +359,78 @@ app.get("/api/rides", async (req, res) => {
   } catch (error) {
     console.error("Auto search error:", error.message);
     res.status(500).json({ error: "ऑटो खोजने में समस्या हुई। थोड़ी देर बाद फिर कोशिश करें।" });
+  }
+});
+
+// Driver publishes or refreshes a local auto's live availability.
+// Availability expires after 15 minutes unless the driver refreshes it.
+app.post("/api/live-autos", auth, role("driver"), async (req, res) => {
+  try {
+    const origin = String(req.body?.origin || "").trim().slice(0, 120);
+    const destination = String(req.body?.destination || "").trim().slice(0, 120);
+    const pickupLocation = String(req.body?.pickupLocation || "").trim().slice(0, 200);
+    const date = String(req.body?.date || "").trim();
+    const fare = req.body?.fare === "" || req.body?.fare == null ? null : Number(req.body.fare);
+    const vehicle = String(req.body?.vehicle || "Auto").trim().slice(0, 40) || "Auto";
+    if (!origin || !destination || !pickupLocation || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+      return res.status(400).json({ error: "रूट, मिलने की जगह और सही यात्रा तारीख भरें।" });
+    }
+    const parsed = new Date(date + "T00:00:00Z");
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ error: "सही यात्रा तारीख भरें।" });
+    }
+    if (fare !== null && (!Number.isFinite(fare) || fare < 0)) {
+      return res.status(400).json({ error: "किराया सही भरें या खाली छोड़ें।" });
+    }
+    const result = await pool.query(
+      `INSERT INTO live_autos
+       (driver_id, origin, destination, pickup_location, travel_date, fare, vehicle, available_until, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,NOW() + INTERVAL '15 minutes',NOW())
+       RETURNING id, origin, destination, pickup_location, travel_date, fare, vehicle, available_until, updated_at`,
+      [req.user.id, origin, destination, pickupLocation, date, fare, vehicle]
+    );
+    res.status(201).json({
+      auto: result.rows[0],
+      message: "आपकी उपलब्धता 15 मिनट के लिए दर्ज हुई। उपलब्ध रहने पर समय-समय पर फिर अपडेट करें।"
+    });
+  } catch (error) {
+    console.error("Live auto publish error:", error.message);
+    res.status(500).json({ error: "ऑटो की उपलब्धता दर्ज नहीं हो सकी।" });
+  }
+});
+
+// Passenger searches only fresh driver-reported local auto availability.
+app.get("/api/live-autos", async (req, res) => {
+  try {
+    const from = String(req.query.from || "").trim().slice(0, 120);
+    const to = String(req.query.to || "").trim().slice(0, 120);
+    const date = String(req.query.date || "").trim();
+    if (!from || !to) return res.status(400).json({ error: "कहाँ से और कहाँ तक दोनों जगह भरें।" });
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+      return res.status(400).json({ error: "यात्रा की सही तारीख भरें।" });
+    }
+    const result = await pool.query(
+      `SELECT id, origin, destination, pickup_location, travel_date,
+              fare, vehicle, updated_at, available_until
+       FROM live_autos
+       WHERE available_until > NOW()
+         AND travel_date = $3::date
+         AND origin ILIKE '%' || $1 || '%'
+         AND destination ILIKE '%' || $2 || '%'
+       ORDER BY updated_at DESC
+       LIMIT 100`,
+      [from, to, date]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({
+      autos: result.rows,
+      count: result.rowCount,
+      source: "driver_live_updates",
+      note: "यह जानकारी चालकों द्वारा स्वयं अपडेट की गई है; ऐप सड़क पर मौजूदगी की स्वतंत्र पुष्टि नहीं करता।"
+    });
+  } catch (error) {
+    console.error("Live auto search error:", error.message);
+    res.status(500).json({ error: "लाइव ऑटो खोजने में समस्या हुई।" });
   }
 });
 
