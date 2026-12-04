@@ -40,7 +40,33 @@ button:disabled{opacity:.6}.edit-date-btn{min-height:40px;padding:8px 12px;font-
 <p class="small">दिन, महीना और साल अलग-अलग बदल सकते हैं। यहाँ केवल डेटाबेस में दर्ज और उपलब्ध ऑटो दिखेंगे।</p>
 <button id="searchButton" type="button">ऑटो खोजें</button>
 <div id="rides" aria-live="polite"></div>
-</section></main>
+</section>
+<section class="card" style="margin-top:16px">
+<h2>🚕 चालक: अपना ऑटो उपलब्ध दिखाएँ</h2>
+<p class="small">चालक अपना अकाउंट बनाकर रूट और मिलने की जगह दर्ज करें। उपलब्धता 15 मिनट बाद अपने-आप समाप्त होगी।</p>
+<div class="grid">
+<div><label for="driverName">नाम (रजिस्ट्रेशन में)</label><input id="driverName" placeholder="आपका नाम"></div>
+<div><label for="driverPhone">मोबाइल नंबर</label><input id="driverPhone" inputmode="tel" placeholder="मोबाइल नंबर"></div>
+<div><label for="driverEmail">ईमेल</label><input id="driverEmail" type="email" placeholder="ईमेल"></div>
+<div><label for="driverPassword">पासवर्ड (कम से कम 6 अक्षर)</label><input id="driverPassword" type="password" placeholder="पासवर्ड"></div>
+</div>
+<div class="grid">
+<button id="driverRegister" type="button">चालक रजिस्टर करें</button>
+<button id="driverLogin" type="button">पहले से अकाउंट है: लॉगिन</button>
+</div>
+<div id="driverPanel" hidden>
+<div class="grid" style="margin-top:14px">
+<div><label for="liveFrom">कहाँ से</label><input id="liveFrom" placeholder="गाँव / कस्बा"></div>
+<div><label for="liveTo">कहाँ तक</label><input id="liveTo" placeholder="गाँव / कस्बा"></div>
+<div><label for="pickupLocation">ऑटो कहाँ खड़ा है / मिलने की जगह</label><input id="pickupLocation" placeholder="स्टैंड या नजदीकी जगह"></div>
+<div><label for="liveFare">किराया (₹, वैकल्पिक)</label><input id="liveFare" inputmode="decimal" placeholder="किराया"></div>
+</div>
+<button id="publishLiveAuto" type="button">अभी ऑटो उपलब्ध है — 15 मिनट के लिए दर्ज करें</button>
+<p id="driverMessage" class="small" aria-live="polite"></p>
+</div>
+<p class="small">ध्यान दें: चालक द्वारा दी गई जानकारी है, स्वतंत्र रूप से सत्यापित नहीं। मोबाइल OTP सत्यापन अभी उपलब्ध नहीं है।</p>
+</section>
+</main>
 <script>
 const $=id=>document.getElementById(id);
 function escapeHtml(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -53,6 +79,42 @@ function getSearchDate(){
  return year.padStart(4,"0")+"-"+month.padStart(2,"0")+"-"+day.padStart(2,"0");
 }
 $("editDate").addEventListener("click",function(){$("dateDay").focus();});
+
+let driverToken=localStorage.getItem("apniSawariDriverToken")||"";
+function driverAuthHeaders(){return {"Content-Type":"application/json",Authorization:"Bearer "+driverToken};}
+function driverMsg(message){$("driverMessage").textContent=message;}
+async function driverAccount(mode){
+ const name=$("driverName").value.trim(),phone=$("driverPhone").value.trim();
+ const email=$("driverEmail").value.trim(),password=$("driverPassword").value;
+ if(!email||!password||(mode==="register"&&(!name||!phone))){driverMsg("कृपया नाम, मोबाइल, ईमेल और पासवर्ड भरें।");return;}
+ try{
+  const response=await fetch(mode==="register"?"/api/register":"/api/login",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(mode==="register"?{name,phone,email,password,role:"driver"}:{email,password})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||"लॉगिन नहीं हो सका।");
+  if(data.user?.role!=="driver")throw Error("यह अकाउंट चालक का नहीं है।");
+  driverToken=data.token;localStorage.setItem("apniSawariDriverToken",driverToken);
+  $("driverPanel").hidden=false;driverMsg("चालक अकाउंट जुड़ गया। अब ऑटो की उपलब्धता दर्ज करें।");
+ }catch(error){driverMsg(error.message);}
+}
+$("driverRegister").addEventListener("click",()=>driverAccount("register"));
+$("driverLogin").addEventListener("click",()=>driverAccount("login"));
+if(driverToken){$("driverPanel").hidden=false;driverMsg("आप लॉगिन हैं। अपनी उपलब्धता अपडेट करें।");}
+$("publishLiveAuto").addEventListener("click",async function(){
+ try{
+  const date=getSearchDate();
+  const origin=$("liveFrom").value.trim(),destination=$("liveTo").value.trim();
+  const pickupLocation=$("pickupLocation").value.trim(),fare=$("liveFare").value.trim();
+  if(!driverToken)throw Error("पहले चालक रजिस्टर करें या लॉगिन करें।");
+  if(!date||!origin||!destination||!pickupLocation)throw Error("रूट, मिलने की जगह और ऊपर यात्रा की तारीख भरें।");
+  const response=await fetch("/api/live-autos",{method:"POST",headers:driverAuthHeaders(),body:JSON.stringify({origin,destination,pickupLocation,date,fare})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||"उपलब्धता दर्ज नहीं हुई।");
+  driverMsg(data.message||"उपलब्धता दर्ज हुई।");
+ }catch(error){driverMsg(error.message);}
+});
 $("searchButton").addEventListener("click",async function(){
  const button=$("searchButton"),box=$("rides"),from=$("from").value.trim(),to=$("to").value.trim();
  try{
@@ -61,17 +123,18 @@ $("searchButton").addEventListener("click",async function(){
   button.disabled=true;button.textContent="ऑटो खोज रहे हैं...";
   box.innerHTML="<p class='small'>इस रूट पर ऑटो खोजे जा रहे हैं...</p>";
   const params=new URLSearchParams({from:from,to:to,date:date});
-  const response=await fetch("/api/rides?"+params.toString());
+  const response=await fetch("/api/live-autos?"+params.toString());
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||"ऑटो खोजने में समस्या हुई।");
-  const autos=Array.isArray(data.rides)?data.rides:[];
-  box.innerHTML=autos.length?autos.map(function(auto){
+  const autos=Array.isArray(data.autos)?data.autos:[];
+  box.innerHTML=autos.length?"<p class='status'>इस रूट पर अभी "+autos.length+" ताज़ा चालक अपडेट मिले।</p>"+autos.map(function(auto){
+   const updated=new Date(auto.updated_at).toLocaleString("hi-IN");
    return "<article class='ride'><div class='route'>"+escapeHtml(auto.origin)+" → "+escapeHtml(auto.destination)+"</div>"+
-    "<p class='price'>₹"+escapeHtml(auto.fare)+" प्रति सीट</p>"+
-    "<p>"+escapeHtml(new Date(auto.travel_date).toLocaleDateString("hi-IN",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"}))+" · "+escapeHtml(auto.travel_time)+"</p>"+
-    "<p>"+escapeHtml(auto.vehicle||"ऑटो")+" · "+escapeHtml(auto.seats_available)+" सीट उपलब्ध</p>"+
-    "<p class='status'>ऑटो उपलब्धता की सूची</p></article>";
-  }).join(""):"<p>इस रूट और तारीख पर अभी डेटाबेस में कोई उपलब्ध ऑटो दर्ज नहीं है। इसका मतलब यह नहीं कि सड़क पर ऑटो नहीं हैं—अभी इस ऐप में उस रूट की ऑटो उपलब्धता की सूची नहीं मिली।</p>";
+    "<p class='price'>"+(auto.fare===null?"किराया नहीं दिया":("₹"+escapeHtml(auto.fare)))+"</p>"+
+    "<p>मिलने की जगह: "+escapeHtml(auto.pickup_location)+"</p>"+
+    "<p>"+escapeHtml(auto.vehicle||"ऑटो")+" · अपडेट: "+escapeHtml(updated)+"</p>"+
+    "<p class='status'>चालक ने अभी उपलब्ध बताया · 15 मिनट में समाप्त</p></article>";
+  }).join(""):"<p>इस रूट और तारीख पर पिछले 15 मिनट में किसी चालक ने उपलब्धता अपडेट नहीं की। इसका मतलब यह नहीं कि सड़क पर ऑटो नहीं हैं।</p>";
  }catch(error){box.innerHTML="<p>"+escapeHtml(error.message)+"</p>";}
  finally{button.disabled=false;button.textContent="ऑटो खोजें";}
 });
